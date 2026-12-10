@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scent.ai</title>
+<meta name="claude:search" content="Scent.ai: a full-screen map of perfumes learned by a variational autoencoder from note combinations. Describe a feeling in words or a photo and a model predicts where it sits; click an empty spot and the decoder invents a new note combination. Drag a pin to correct it and the model retrains. Ivory paper with thin green type and muted, washed-out dots; icons open a collection, AI learning controls and help.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300;6..72,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#f6f3ea">
+<meta property="og:title" content="Scent.ai">
+<meta property="og:description" content="An AI that cannot smell drew a map of perfumes. Describe a feeling and it takes you there.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<main class="mapbox" id="mapbox" aria-label="Scent map">
+  <div class="loading" id="loading">Loading the map…</div>
+  <canvas id="cv"></canvas>
+  <svg id="ov"></svg>
+  <div id="axl"></div>
+  <div class="tip" id="tip"></div>
+</main>
+
+<div class="hero" id="hero">
+  <h1>Scent.ai</h1>
+  <p>An AI that cannot smell drew this map from nothing but the note lists of thousands of perfumes. Describe a feeling and it takes you there; correct it, and it learns again.</p>
+  <div class="status" id="status"></div>
+</div>
+
+<nav class="rail" aria-label="Menu">
+  <button class="ico" id="btn-me" aria-label="My page" title="My page"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.6 3.8-5.6 7.2-5.6s6.3 2 7.2 5.6"/></svg></button>
+  <button class="ico ai" id="btn-ai" aria-label="AI controls" title="AI controls">AI</button>
+</nav>
+<button class="ico help" id="btn-help" aria-label="Help" title="How to read the map">?</button>
+
+<div class="layers" id="layers"></div>
+<div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zreset" aria-label="Reset view">⟲</button></div>
+
+<form class="inbar" id="inform">
+  <div class="thumb" id="thumb" hidden></div>
+  <div class="inrow">
+    <textarea id="intext" rows="1" aria-label="Describe a feeling" placeholder="Describe a scene, a memory or a mood…"></textarea>
+    <input type="file" id="photo" accept="image/*" hidden>
+    <button type="button" class="ghost" id="photobtn" aria-label="Add a photo" title="Add a photo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.4"/><path d="M8.5 6l1.4-2h4.2l1.4 2"/></svg></button>
+    <button type="button" class="ghost" id="micbtn" hidden aria-label="Speak" title="Speak"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+    <button type="submit" class="pri" id="gobtn">Find</button>
+  </div>
+</form>
+
+<aside class="panel side" id="side" aria-live="polite" hidden>
+  <button class="x" data-close="side" aria-label="Close">×</button>
+  <div id="sidebody"></div>
+</aside>
+
+<section class="panel left" id="p-help" hidden aria-label="Help">
+  <button class="x" data-close="p-help" aria-label="Close">×</button>
+  <div id="helpbody"></div>
+</section>
+
+<section class="panel left" id="p-me" hidden aria-label="My page">
+  <button class="x" data-close="p-me" aria-label="Close">×</button>
+  <h2>My page</h2>
+  <p class="mute small">Everything you made on the map, and the scents you liked.</p>
+  <div class="cols" id="cols"></div>
+</section>
+
+<section class="panel left wide" id="p-ai" hidden aria-label="AI controls">
+  <button class="x" data-close="p-ai" aria-label="Close">×</button>
+  <h2>AI controls</h2>
+  <p class="mute small" style="max-width:70ch">Three models trained for this project sit behind the map. Move a control and you change what the AI learns, and how much.</p>
+  <button class="ghost" id="setbtn" hidden style="margin-top:8px">Translator settings</button>
+  <div class="setp" id="setp" hidden>
+    <p class="small mute" style="margin:0">Choose what translates a feeling into scent language. Everything else — the map, the decoder, the position model and the preference model — already runs in your browser.</p>
+    <label class="opt"><input type="radio" name="eng" value="local"><span><b>Local model (free)</b><br><span class="small mute">OpenAI's CLIP runs inside this browser. About 150 MB downloads once on first use, then stays cached. New-scent names come from templates.</span></span></label>
+    <label class="opt"><input type="radio" name="eng" value="api"><span><b>Claude API (your key)</b><br><span class="small mute">Better understanding of feelings, real names and stories for new scents. Billed per use on your Anthropic account.</span></span></label>
+    <div id="apibox">
+      <label class="f" for="cfg-ak">Anthropic API key (sk-ant-…)</label><input id="cfg-ak" type="password" autocomplete="off">
+      <label class="f" for="cfg-model">Model</label><input id="cfg-model" type="text" placeholder="claude-haiku-5-5">
+    </div>
+    <label class="f" for="cfg-uk">Unsplash Access Key (optional — photos on new-scent cards)</label><input id="cfg-uk" type="password" autocomplete="off">
+    <div class="acts"><button class="pri" id="cfg-save">Save</button><button class="ghost" id="cfg-clear">Forget keys</button><span id="cfg-msg" class="small mute"></span></div>
+    <p class="small mute">Keys stay in this browser only; anyone using it can read them in developer tools.</p>
+  </div>
+
+  <h3 class="sec">Learning controls</h3>
+  <div class="grid3">
+    <div class="card" id="c1">
+      <h4>① The scent map (VAE)</h4>
+      <p class="what">Compresses each perfume's notes into two numbers. Small β remembers individual perfumes; large β tidies the map. Switches between versions trained in advance.</p>
+      <div class="seg" id="betaseg"></div>
+      <div class="kv" id="betakv"></div>
+      <div class="acts"><button class="ghost" id="nameaxes">Name the axes</button></div><p class="note" id="axmsg"></p>
+    </div>
+    <div class="card" id="c2">
+      <h4>② Feeling → position</h4>
+      <p class="what" id="c2what"></p>
+      <div class="knob"><label for="kw">Weight of a correction <b id="kwv"></b></label><input type="range" id="kw" min="0" max="3" step="0.05" value="1.5"></div>
+      <div class="knob"><label for="ka">Regularisation α <b id="kav"></b></label><input type="range" id="ka" min="-2" max="2" step="0.1" value="0"></div>
+      <label class="sw"><input type="checkbox" id="kauto" checked> Retrain on every correction</label>
+      <button id="retrain" class="pri">Retrain now</button>
+      <div class="kv" id="m2kv"></div>
+    </div>
+    <div class="card" id="c3">
+      <h4>③ Preference model</h4>
+      <p class="what">Learns a landscape of taste from ♥ and ✕ votes. New scents are drawn from it — except for a share sent off to explore on purpose.</p>
+      <div class="knob"><label for="ke">Exploration <b id="kev"></b></label><input type="range" id="ke" min="0" max="1" step="0.05" value="0.2"></div>
+      <div class="knob"><label for="kh">Forgetting (half-life) <b id="khv"></b></label><input type="range" id="kh" min="1" max="40" step="1" value="12"></div>
+      <div class="knob"><label for="ks">Reach of one vote <b id="ksv"></b></label><input type="range" id="ks" min="0.05" max="0.5" step="0.01" value="0.18"></div>
+      <button id="sample3" class="pri">Draw a new scent from taste</button>
+      <div class="kv" id="m3kv"></div>
+    </div>
+  </div>
+
+  <h3 class="sec">Evolution — day one vs. now</h3>
+  <p class="mute small" style="max-width:70ch">Every retrain of model ② adds a version. Turn on the “Evolution” layer to see where the day-one model and today's model place each input.</p>
+  <div class="tlgrid">
+    <div class="card"><h4>Error by version</h4><p class="what">Lower is better. Perfume error: unseen perfumes. Correction error: distance to the positions people set.</p><div class="tlfig" id="tlfig"><svg id="tlsvg"></svg></div></div>
+    <div class="card"><h4>Version log</h4><div class="scroll"><table class="vtable"><thead><tr><th>Version</th><th>Corr.</th><th>Weight</th><th>Perfume</th><th>Corr. err.</th></tr></thead><tbody id="vbody"></tbody></table></div></div>
+  </div>
+  <p class="small mute" style="margin-top:16px">After a rehearsal: <button class="ghost" id="reset" style="min-height:32px;font-size:13px">Clear all inputs, corrections and votes</button> <span id="resetmsg"></span></p>
+</section>
+
+<script src="js/app.js"></script>
+</body>
+</html>

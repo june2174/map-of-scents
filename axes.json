@@ -1,0 +1,48 @@
+{
+  "x_pos": [
+    "freesia",
+    "peony",
+    "peach",
+    "lily of the valley",
+    "blackcurrant",
+    "jasmine",
+    "rose",
+    "pear"
+  ],
+  "x_neg": [
+    "lavender",
+    "geranium",
+    "rosemary",
+    "vetiver",
+    "cardamom",
+    "basil",
+    "nutmeg",
+    "patchouli"
+  ],
+  "y_pos": [
+    "rose",
+    "jasmine",
+    "ylang-ylang",
+    "carnation",
+    "sandalwood",
+    "vanilla",
+    "bergamot",
+    "aldehydes"
+  ],
+  "y_neg": [
+    "woody notes",
+    "floral notes",
+    "citrus notes",
+    "aquatic notes",
+    "musky notes",
+    "spicy notes",
+    "fresh notes",
+    "marine notes"
+  ],
+  "labels": {
+    "x_pos": "",
+    "x_neg": "",
+    "y_pos": "",
+    "y_neg": ""
+  }
+}
