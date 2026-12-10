@@ -75,7 +75,8 @@
   <button class="ghost" id="setbtn" hidden style="margin-top:8px">Translator settings</button>
   <div class="setp" id="setp" hidden>
     <p class="small mute" style="margin:0">Choose what translates a feeling into scent language. Everything else — the map, the decoder, the position model and the preference model — already runs in your browser.</p>
-    <label class="opt"><input type="radio" name="eng" value="local"><span><b>Local model (free)</b><br><span class="small mute">OpenAI's CLIP runs inside this browser. About 150 MB downloads once on first use, then stays cached. New-scent names come from templates.</span></span></label>
+    <label class="opt"><input type="radio" name="eng" value="local"><span><b>Local CLIP (free)</b><br><span class="small mute">OpenAI's CLIP ViT-B/32 runs inside this browser. About 150 MB downloads once, then stays cached. Lightest and fastest. New-scent names come from templates.</span></span></label>
+    <label class="opt"><input type="radio" name="eng" value="siglip"><span><b>Local SigLIP (free)</b><br><span class="small mute">Google's SigLIP base, an improved CLIP-style model, also in this browser. Usually reads images and phrases better, but downloads more and runs slower. Falls back to CLIP if it can't load.</span></span></label>
     <label class="opt"><input type="radio" name="eng" value="api"><span><b>Claude API (your key)</b><br><span class="small mute">Better understanding of feelings, real names and stories for new scents. Billed per use on your Anthropic account.</span></span></label>
     <div id="apibox">
       <label class="f" for="cfg-ak">Anthropic API key (sk-ant-…)</label><input id="cfg-ak" type="password" autocomplete="off">

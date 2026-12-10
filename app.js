@@ -13,6 +13,11 @@ const RANK = [1, .85, .7, .6, .5, .4];
 const EMPTY_D = 0.08;
 const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 const CLIP_ID = 'Xenova/clip-vit-base-patch32';
+// local translator models (both from Hugging Face, converted for the browser)
+const LOCAL_MODELS = {
+  clip: {id: 'Xenova/clip-vit-base-patch32', label: 'Local CLIP', text: 'CLIPTextModelWithProjection', vision: 'CLIPVisionModelWithProjection', pad: true, tOut: 'text_embeds', iOut: 'image_embeds'},
+  siglip: {id: 'Xenova/siglip-base-patch16-224', label: 'Local SigLIP', text: 'SiglipTextModel', vision: 'SiglipVisionModel', pad: 'max_length', tOut: 'pooler_output', iOut: 'pooler_output'}
+};
 
 const ACC_COL = {citrus:'#e3a81c',fresh:'#4fa8c2',aquatic:'#2f7fb0',green:'#5f9a3c',aromatic:'#7c9a5e',floral:'#d46a93',powdery:'#b993bd',musky:'#a89a8a',sweet:'#de8a4e',gourmand:'#a65f33',woody:'#8a6a45',earthy:'#6b5a3e',spicy:'#c9503a',leathery:'#5b3f35',smoky:'#666b6a',fruity:'#e0715a',resinous:'#a5753a',oriental:'#a5523a',animal:'#7a5c4a',creamy:'#cdb48a',synthetic:'#8e8fb5',chypre:'#6c7a3e','fougère':'#5c8a6e',fougere:'#5c8a6e'};
 const MUTE_CACHE = {};
@@ -171,6 +176,7 @@ $('#nameaxes').addEventListener('click', e => nameAxes(e.currentTarget));
 function renderStatus() {
   const c = [`<span class="chip">${S.N.toLocaleString('en-US')} perfumes</span>`, `<span class="chip">β ${fmtB(S.beta)}</span>`, `<span class="chip">model ② v${S.cur.n}</span>`];
   const e = S.eng; c.push(`<span class="chip${!e || !e.ready ? ' warn' : ''}">${esc(e ? e.status() : 'Connecting…')}</span>`);
+  if (S.fallbackNote) c.push('<span class="chip warn">SigLIP unavailable → CLIP</span>');
   if (S.mock) c.push('<span class="chip warn">Sample data</span>');
   if ((S.meta.collapsed || []).length) c.push(`<span class="chip warn">β ${fmtB(S.beta)}: ${S.meta.collapsed.length === 2 ? 'map collapsed' : 'one axis collapsed'}</span>`);
   $('#status').innerHTML = c.join('');
@@ -353,26 +359,28 @@ function localNamer(c) {
   const where = c.empty ? `an empty corner of the map, far from ${c.near[0]}` : `the space between ${c.near[0]} and ${c.near[1]}`;
   return {name: names[seed % names.length], story: `Born in ${where}. It opens on ${(n1 || '').toLowerCase()} and ${(n2 || '').toLowerCase()}, then settles into ${(n3 || '').toLowerCase()} and ${(n4 || '').toLowerCase()}.`, photo_query: ACC_SCENE[a] || 'misty forest', by: 'a local template'};
 }
-function localEngine() {
-  const E = {label: 'Local CLIP', ready: false, pct: 0, err: null, T: null, tok: null, txt: null, proc: null, vis: null, accEmb: null,
-    status: () => E.err ? 'Local model failed to load' : E.ready ? 'Local CLIP ready' : `Loading local model ${E.pct}%`};
+function localEngine(kind = 'clip') {
+  const M = LOCAL_MODELS[kind];
+  const E = {kind, label: M.label, ready: false, pct: 0, err: null, T: null, tok: null, txt: null, proc: null, vis: null, accEmb: null,
+    status: () => E.err ? `${M.label} failed to load` : E.ready ? `${M.label} ready` : `Loading ${M.label} ${E.pct}%`};
   const prog = p => { if (p && p.status === 'progress' && p.total) { E.pct = Math.round(100 * p.loaded / p.total); renderStatus(); } };
   const norm = v => { let s = 0; for (const x of v) s += x * x; s = Math.sqrt(s) || 1; return v.map(x => x / s); };
-  E.embedText = async texts => { const inp = E.tok(texts, {padding: true, truncation: true}); const {text_embeds} = await E.txt(inp); const d = text_embeds.dims[1], a = Array.from(text_embeds.data); return texts.map((_, i) => norm(a.slice(i * d, (i + 1) * d))); };
+  E.embedText = async texts => { const inp = E.tok(texts, {padding: M.pad, truncation: true}); const out = await E.txt(inp), te = out[M.tOut]; const d = te.dims[1], a = Array.from(te.data); return texts.map((_, i) => norm(a.slice(i * d, (i + 1) * d))); };
   E.embedImage = async blob => {
-    if (!E.vis) { E.proc = await E.T.AutoProcessor.from_pretrained(CLIP_ID); E.vis = await E.T.CLIPVisionModelWithProjection.from_pretrained(CLIP_ID, {dtype: 'q8', device: 'wasm', progress_callback: prog}); }
-    const img = await E.T.RawImage.fromBlob(blob); const {image_embeds} = await E.vis(await E.proc(img)); return norm(Array.from(image_embeds.data));
+    if (!E.vis) { E.proc = await E.T.AutoProcessor.from_pretrained(M.id); E.vis = await E.T[M.vision].from_pretrained(M.id, {dtype: 'q8', device: 'wasm', progress_callback: prog}); }
+    const img = await E.T.RawImage.fromBlob(blob); const out = await E.vis(await E.proc(img)); return norm(Array.from(out[M.iOut].data));
   };
   const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
   E.load = async () => {
     try {
       E.T = await import(TJS); E.T.env.allowLocalModels = false;
-      E.tok = await E.T.AutoTokenizer.from_pretrained(CLIP_ID);
-      E.txt = await E.T.CLIPTextModelWithProjection.from_pretrained(CLIP_ID, {dtype: 'q8', device: 'wasm', progress_callback: prog});
+      E.tok = await E.T.AutoTokenizer.from_pretrained(M.id);
+      E.txt = await E.T[M.text].from_pretrained(M.id, {dtype: 'q8', device: 'wasm', progress_callback: prog});
       const a1 = await E.embedText(S.acc.map(a => ACC_DESC[a] || a)), a2 = await E.embedText(S.acc.map(a => `the scent of ${ACC_DESC[a] || a}`));
       E.accEmb = a1.map((v, i) => norm(v.map((x, j) => x + a2[i][j])));
       E.ready = true;
-    } catch (e) { E.err = e; console.warn('local model', e); }
+    } catch (e) { E.err = e; console.warn('local model', kind, e);
+      if (kind !== 'clip' && S.eng === E) { S.eng = localFor('clip'); S.fallbackNote = `${M.label} could not load, so Local CLIP is used instead.`; } }
     renderStatus();
   };
   E.translate = async (text, blob) => {
@@ -400,9 +408,11 @@ function localEngine() {
   E.load();
   return E;
 }
+const localFor = kind => (S.localEngs = S.localEngs || {})[kind] || (S.localEngs[kind] = localEngine(kind));
 function chooseEngine() {
   if (S.ART) return;
-  S.eng = (S.cfg.engine === 'api' && S.cfg.ak) ? claudeEngine(askAPI, async () => true, 'Claude API') : (S.localEng || (S.localEng = localEngine()));
+  S.fallbackNote = '';
+  S.eng = (S.cfg.engine === 'api' && S.cfg.ak) ? claudeEngine(askAPI, async () => true, 'Claude API') : localFor(S.cfg.engine === 'siglip' ? 'siglip' : 'clip');
   renderStatus();
 }
 
@@ -577,14 +587,14 @@ async function resetAll() {
 // ---------- settings (standalone) ----------
 function readCfg() { try { S.cfg = JSON.parse(localStorage.getItem('mapofscents-cfg') || '{}'); } catch (e) { S.cfg = {}; } if (!S.cfg.engine) S.cfg.engine = 'local'; }
 function syncApiBox() { $('#apibox').hidden = document.querySelector('input[name=eng]:checked').value !== 'api'; }
-function openSettings() { const p = $('#setp'); p.hidden = false; document.querySelector(`input[name=eng][value=${S.cfg.engine === 'api' ? 'api' : 'local'}]`).checked = true; $('#cfg-ak').value = S.cfg.ak || ''; $('#cfg-uk').value = S.cfg.uk || ''; $('#cfg-model').value = S.cfg.model || ''; syncApiBox(); }
+function openSettings() { const p = $('#setp'); p.hidden = false; document.querySelector(`input[name=eng][value=${['api', 'siglip'].includes(S.cfg.engine) ? S.cfg.engine : 'local'}]`).checked = true; $('#cfg-ak').value = S.cfg.ak || ''; $('#cfg-uk').value = S.cfg.uk || ''; $('#cfg-model').value = S.cfg.model || ''; syncApiBox(); }
 document.querySelectorAll('input[name=eng]').forEach(r => r.addEventListener('change', syncApiBox));
 $('#setbtn').onclick = () => { const p = $('#setp'); if (p.hidden) openSettings(); else p.hidden = true; };
 $('#cfg-save').onclick = () => {
   const engine = document.querySelector('input[name=eng]:checked').value;
   S.cfg = {engine, ak: $('#cfg-ak').value.trim(), uk: $('#cfg-uk').value.trim(), model: $('#cfg-model').value.trim()};
   try { localStorage.setItem('mapofscents-cfg', JSON.stringify(S.cfg)); } catch (e) {}
-  chooseEngine(); $('#cfg-msg').textContent = engine === 'api' && !S.cfg.ak ? 'No key entered — using the local model.' : 'Saved.';
+  chooseEngine(); $('#cfg-msg').textContent = engine === 'api' && !S.cfg.ak ? 'No key entered — using Local CLIP.' : engine === 'siglip' ? 'Saved. SigLIP downloads on first use (larger than CLIP).' : 'Saved.';
 };
 $('#cfg-clear').onclick = () => { S.cfg = {engine: 'local'}; try { localStorage.removeItem('mapofscents-cfg'); } catch (e) {} openSettings(); chooseEngine(); $('#cfg-msg').textContent = 'Keys forgotten.'; };
 function browserMic() {
